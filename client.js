@@ -278,7 +278,6 @@ window.__ModuleLoader__.load({
       inject: ['slots', 'locale'],
       apply(ctx) {
         Ctx = ctx;
-        log('apply');
         try {
           ctx.locale.register(NS, { zh: ZH, en: EN });
         } catch (error) {
