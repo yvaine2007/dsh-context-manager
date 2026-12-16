@@ -1,5 +1,7 @@
 # dsh-context-manager · dsh-上下文管理器
 
+[![GitHub release (latest by date)](https://img.shields.io/github/v/release/yvaine2007/dsh-context-manager)](https://github.com/yvaine2007/dsh-context-manager/releases)
+
 DeepSeek Harness 插件:上下文一体管理 —— 自动压缩阈值控制 + 大型工具输出卸载到本地检索索引。
 
 Unified context management for DeepSeek Harness: auto-compaction ratio control plus large tool-output offloading into a local SQLite retrieval index.
