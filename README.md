@@ -10,6 +10,10 @@ Unified context management for DeepSeek Harness: auto-compaction ratio control p
 - **上下文卸载 / Context offloading**:超过阈值的工具输出全文存入按项目分库的 SQLite(FTS5),模型视图只留摘要与检索指针;`ctx_search` / `ctx_resume` 取回,零信息损失,会话日志始终无损。
 - **胶囊状态 / Pill**:输入栏左侧胶囊显示已存字节、压缩比例、用量/窗口与绿/红触发状态点。
 
+![面板](docs/assets/ui-panel.png)
+
+兼容性:开发/测试于 DSH 0.3.0-rc.2 桌面版,`engines` 放宽为 `>=0.3.0-rc.2` 以兼容未来升级;详见 [docs/DETAIL.md](docs/DETAIL.md) 的「兼容性与升级」。
+
 ## 安装 / Install
 
 在 profile 的 `package.json` 中加入:

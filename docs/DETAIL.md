@@ -1,21 +1,57 @@
-# Context manager (dsh-上下文管理器)
+# 上下文管理器 · dsh-context-manager
 
-## What it does
+DeepSeek Harness 插件:上下文一体管理 —— 自动压缩阈值控制 + 大型工具输出卸载到本地检索索引。
+Unified context management for DeepSeek Harness: auto-compaction ratio control plus large tool-output offloading into a local SQLite retrieval index.
 
-- Tool results larger than `replaceTriggerBytes` (default 4 KB) are split into line-aligned chunks, stored whole in a per-project SQLite database (`~/.dsh-context-manager/projects/<key>/store.db`, WAL mode; pre-rename installs fall back to `~/.dsh-context-saver`), and replaced in the model's view with the best-matching chunks plus retrieval pointers.
-- Two tools become available: `ctx_search` (BM25-ranked chunk previews) and `ctx_resume` (full chunk by sequence number, explicit truncation only when capped).
-- Small results, errors, and `ctx_*` calls pass through untouched. The session log stays lossless; the index is a derived cache.
-- Auto-compaction is owned by this plugin: the ratio (20%–80%) is patched into every compaction engine (`agent/created`, `agent/status=idle`, `agent/pre-step` re-assertions), persisted to `~/.dsh/compact-control.json` (shared with dsh-compact-threshold, so both stay in sync), and exposed via `POST /api/context-manager/compact-state|compact-set|compact-now`.
+## 界面
 
-## Data
+![上下文管理器面板](assets/ui-panel.png)
 
-One `store.db` per project key (hash of the session working directory). Tables: `journal` (one row per replaced call), `chunks` (full chunk text), `chunks_fts` (FTS5 external-content index).
+输入栏左侧的「上下文管理」胶囊:显示已存字节、压缩比例、当前用量/窗口,以及绿/红触发状态点(红 = 用量超过触发线)。点击胶囊展开面板:
+
+- **当前模型**:本会话正在使用的模型。
+- **自动压缩**:滑杆调压缩阈值(20%–80%),显示当前用量 / 上下文窗口 / 触发线,彩色进度条(未到触发线绿色、超过红色,黄线标触发线位置),「立即压缩」手动触发一次压缩。
+- **节省统计**:已存字节 / 替换次数 / 分块数 / 替换阈值滑杆 / 启用开关。
+
+## 功能
+
+1. **自动压缩接管**:压缩比例(20%–80%)即时打补丁到每个压缩引擎(`agent/created`、`agent/status=idle`、`agent/pre-step` 三重再断言,新会话自动同步),持久化到 `~/.dsh/compact-control.json`(与 dsh-compact-threshold 共用同一文件,两者可共存、互相同步)。不依赖该插件。
+2. **大输出卸载**:超过 `replaceTriggerBytes` 的工具结果按行对齐分块,全文存入按项目分库的 SQLite(FTS5),模型视图只留最相关块摘要与检索指针;会话日志始终无损,索引只是派生缓存。
+3. **检索取回**:`ctx_search`(BM25 排序预览)+ `ctx_resume`(按序号取回完整块),零信息损失。
+
+## 使用方法
+
+1. 在 profile 的 `package.json` 加入依赖与 include(见 README),重启 dsh,浏览器刷新一次。
+2. 日常无需操作:大输出自动入库、自动替换。
+3. 需要调压缩比例时:打开面板拖滑杆 → 保存(即时生效)。
+4. 需要找回某条被替换的大输出时:让模型调用 `ctx_search` / `ctx_resume`。
+
+## 配置
+
+| 键 | 默认 | 说明 |
+| --- | --- | --- |
+| `enabled` | `true` | 是否卸载大输出 |
+| `replaceTriggerBytes` | `4096` | 超过该字节的工具结果被替换为摘要块 |
+| `replaceReturnBytes` | `2048` | 摘要内联字节上限 |
+| `resumeCapBytes` | `8192` | ctx_resume 单次上限 |
+| `chunkTargetBytes` | `1024` | 分块目标字节 |
+| `excludeTools` | `["skill"]` | 不拦截的工具 |
+| `dataDir` | `~/.dsh-context-manager` | 数据目录(自动兼容旧 `~/.dsh-context-saver`) |
+
+运行时改动(开关/阈值/压缩比例)持久化于 `dataDir/overrides.json` 与 `~/.dsh/compact-control.json`,不写 profile。
+
+## 数据
+
+每个项目(会话工作目录哈希)一个 `store.db`(WAL)。表:`journal`(每次替换一行)、`chunks`(完整块文本)、`chunks_fts`(FTS5 外部内容索引)。
+
+## 兼容性与升级
+
+- 开发与测试环境:**DSH 0.3.0-rc.2 桌面版**;`engines.dsh` 声明 `>=0.3.0-rc.2`,允许 0.3.x 及未来更高版本安装。
+- 依赖的稳定契约:`tools/post-execute` 钩子、`agents`/`agentPresets`/`tokenMeter`/`llm` 服务、压缩引擎 `config.thresholdRatio` 与 `compactNow`、槽位 `conversation.input.left`、`connection.fetch` 路由、客户端模块 loader;以及 Node 22+ 内置 `node:sqlite`(FTS5)。
+- 若未来版本改动任一契约,对应功能单独降级:胶囊/面板有 ErrorBoundary 兜底(报错只显示 ERR 文案,不拖垮会话);压缩接管失败时回落到 DSH 默认比例。
+- 其他版本 DSH 未逐一实测;遇到加载问题请提 issue 附上 DSH 版本与报错。
 
 ## Limits
 
-- BM25 uses the default unicode61 tokenizer: CJK matching is coarse (phrase runs, not word segmentation).
-- Retrieval ranking is BM25 only in this version; recency fusion (RRF) and `ctx_stats` are planned.
-
-## Composer widget
-
-`client.js` registers a pill in `conversation.input.left`. It shows stored bytes, compaction ratio and used/window with a green/red trigger dot; clicking toggles an absolutely-positioned panel inside the slot container (`position:absolute` under the pill — no React portal; portal APIs are unavailable in some client builds, and `position:fixed` would be re-contained by the docked composer). The panel carries the model name, the auto-compaction slider with usage/window/trigger stats, a colored progress bar with a trigger marker, compact-now, per-project stats, the replace-threshold slider and the enable toggle. Changes go to `POST /api/context-manager/set`, mutate the live config, and persist to `overrides.json` under the plugin data dir; they do not touch the profile patch. A browser refresh is required once after installing this client entry.
+- BM25 用默认 unicode61 分词:中文匹配较粗(词组级,非分词)。
+- 当前版本仅 BM25 排序;RRF 时效融合与 `ctx_stats` 在计划中。
