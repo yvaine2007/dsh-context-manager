@@ -1,4 +1,4 @@
 node_modules/
 *.log
-.DS_StoreHANDOFF.md
-
+.DS_Store
+HANDOFF.md
