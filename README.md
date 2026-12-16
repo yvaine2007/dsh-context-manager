@@ -1,0 +1,44 @@
+# dsh-context-manager · dsh-上下文管理器
+
+DeepSeek Harness 插件:上下文一体管理 —— 自动压缩阈值控制 + 大型工具输出卸载到本地检索索引。
+
+Unified context management for DeepSeek Harness: auto-compaction ratio control plus large tool-output offloading into a local SQLite retrieval index.
+
+## 功能 / Features
+
+- **自动压缩控制 / Auto-compaction control**:面板滑杆调压缩阈值(20%–80%),即时生效并持久化到 `~/.dsh/compact-control.json`(与 dsh-compact-threshold 共用,可共存);「立即压缩」手动触发;显示当前模型、用量/窗口/触发线、彩色进度条。
+- **上下文卸载 / Context offloading**:超过阈值的工具输出全文存入按项目分库的 SQLite(FTS5),模型视图只留摘要与检索指针;`ctx_search` / `ctx_resume` 取回,零信息损失,会话日志始终无损。
+- **胶囊状态 / Pill**:输入栏左侧胶囊显示已存字节、压缩比例、用量/窗口与绿/红触发状态点。
+
+## 安装 / Install
+
+在 profile 的 `package.json` 中加入:
+
+```json
+{
+  "dependencies": { "@local/dsh-context-manager": "link:/path/to/dsh-context-manager" },
+  "dsh": { "include": ["@local/dsh-context-manager"] }
+}
+```
+
+然后重启 dsh 并刷新浏览器。
+
+## 配置 / Config
+
+| 键 | 默认 | 说明 |
+| --- | --- | --- |
+| `enabled` | `true` | 是否卸载大输出 |
+| `replaceTriggerBytes` | `4096` | 超过该字节的工具结果被替换为摘要块 |
+| `replaceReturnBytes` | `2048` | 摘要内联字节上限 |
+| `resumeCapBytes` | `8192` | ctx_resume 单次上限 |
+| `chunkTargetBytes` | `1024` | 分块目标字节 |
+| `excludeTools` | `["skill"]` | 不拦截的工具 |
+| `dataDir` | `~/.dsh-context-manager` | 数据目录(自动兼容旧 `~/.dsh-context-saver`) |
+
+运行时改动(开关/阈值/压缩比例)持久化于 `dataDir/overrides.json`,不写 profile。
+
+详见 [docs/DETAIL.md](docs/DETAIL.md)。
+
+## License
+
+MIT
