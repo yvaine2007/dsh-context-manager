@@ -21,17 +21,15 @@ Unified context management for DeepSeek Harness: auto-compaction ratio control p
 桌面版与 WEB 版通用(纯 JS + Node 22+ 内置 SQLite,无平台依赖)。三种源任选:
 
 1. **插件页「添加插件」对话框**(推荐):npm 包名填 `dsh-context-control`,或 GitHub 仓库地址 `yvaine2007/dsh-context-manager`,或本地目录路径。
-2. **终端命令**(PowerShell,与对话框等效;GitHub 源把版本值换成 `github:yvaine2007/dsh-context-manager`):
+2. **终端命令**(需 `dsh` CLI;桌面版 profile 名为 `desktop`,WEB 版为 `web`):
 
-```powershell
-$p = "$env:USERPROFILE\.dsh\profiles\desktop\package.json"
-$j = Get-Content $p -Raw | ConvertFrom-Json
-$j.dependencies | Add-Member -NotePropertyName 'dsh-context-control' -NotePropertyValue 'latest' -Force
-if ($j.dsh.profile.bundles -notcontains 'dsh-context-control') { $j.dsh.profile.bundles += 'dsh-context-control' }
-$j | ConvertTo-Json -Depth 20 | Set-Content $p -Encoding utf8
+```sh
+dsh plugin --profile desktop add dsh-context-control
 ```
 
-3. **手动**:在 profile 的 `package.json` 的 `dependencies` 加 `"dsh-context-control": "latest"`(或 `link:/path/to/dsh-context-manager`),并把 `"dsh-context-control"` 加进 `dsh.profile.bundles` 数组。
+GitHub 源也可传克隆后的本地路径:`dsh plugin --profile desktop add /path/to/dsh-context-manager`。
+
+3. **手动**(无 CLI 时):在 profile 的 `package.json` 的 `dependencies` 加 `"dsh-context-control": "latest"`(或 `link:/path/to/dsh-context-manager`),并把 `"dsh-context-control"` 加进 `dsh.profile.bundles` 数组。
 
 安装后完全退出并重启 DeepSeek Harness(注册表重建);WEB 版在其服务端 profile 上同样操作。
 
