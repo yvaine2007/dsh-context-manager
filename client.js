@@ -157,6 +157,10 @@ window.__ModuleLoader__.load({
             } catch { /* compact set is best effort */ }
           }
           setFlash(data?.ok ? t('saved') : t('error'));
+          if (data?.ok) {
+            const el = popRef.current;
+            if (el) { el.style.display = 'none'; openRef.current = false; }
+          }
         } catch { setFlash(t('error')); }
         setTimeout(() => setFlash(''), 2000);
       };
