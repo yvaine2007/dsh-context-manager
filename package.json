@@ -1,11 +1,10 @@
 {
-  "name": "@local/dsh-context-manager",
+  "name": "dsh-context-control",
   "version": "0.1.0",
-  "private": true,
   "license": "MIT",
   "repository": { "type": "git", "url": "https://github.com/yvaine2007/dsh-context-manager.git" },
   "type": "module",
-  "description": "Keeps large tool output out of the model context via a local SQLite FTS5 index.",
+  "description": "dsh-上下文管理器 · Unified context management: auto-compaction control + SQLite tool-output offload with ctx_search/ctx_resume.",
   "engines": { "dsh": ">=0.3.0-rc.2" },
   "exports": {
     ".": "./index.js",

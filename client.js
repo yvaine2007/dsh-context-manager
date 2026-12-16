@@ -1,5 +1,5 @@
 window.__ModuleLoader__.load({
-  id: '@local/dsh-context-manager',
+  id: 'dsh-context-control',
   factory(require) {
     const React = require('react');
     const h = React.createElement;

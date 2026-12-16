@@ -16,16 +16,20 @@ Unified context management for DeepSeek Harness: auto-compaction ratio control p
 
 ## 安装 / Install
 
-在 profile 的 `package.json` 中加入:
+桌面版与 WEB 版通用(纯 JS + Node 22+ 内置 SQLite,无平台依赖)。三种源任选:
+
+1. **插件页「添加插件」对话框**(推荐):粘贴 GitHub 仓库地址 `yvaine2007/dsh-context-manager`,或本地目录路径。
+2. **npm 包名**:填 `dsh-context-control`。
+3. **手动**:在 profile 的 `package.json` 加依赖与 include,例如:
 
 ```json
 {
-  "dependencies": { "@local/dsh-context-manager": "link:/path/to/dsh-context-manager" },
-  "dsh": { "include": ["@local/dsh-context-manager"] }
+  "dependencies": { "dsh-context-control": "link:/path/to/dsh-context-manager" },
+  "dsh": { "include": ["dsh-context-control"] }
 }
 ```
 
-然后重启 dsh 并刷新浏览器。
+安装后重启 dsh 并刷新浏览器;WEB 版在其服务端 profile 上同样操作即可。
 
 ## 配置 / Config
 

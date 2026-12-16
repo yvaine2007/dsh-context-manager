@@ -1,4 +1,4 @@
 - insert:
     - id: context-manager
-      name: '@local/dsh-context-manager'
+      name: 'dsh-context-manager'
       config: {}
