@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/yvaine2007/dsh-context-manager.git" },
   "type": "module",
   "description": "Keeps large tool output out of the model context via a local SQLite FTS5 index.",
   "engines": { "dsh": "^0.3.0-rc.2" },
