@@ -1,4 +1,4 @@
-import { ftsQuery } from './chunk.js';
+import { ftsQuery, ftsWords } from './chunk.js';
 
 const byteLen = (s) => Buffer.byteLength(s, 'utf8');
 
@@ -8,9 +8,13 @@ function oneLine(s, max = 200) {
 }
 
 export function registerTools(ctx, cfg, store, cwdOf) {
-  ctx.tools.register({
+  const fmtBytes = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : n >= 1024 ? `${(n / 1024).toFixed(1)} KB` : `${n} B`);
+  const day = (ms) => (ms ? new Date(ms).toISOString().slice(0, 10) : '—');
+
+  const tools = [
+  {
     name: 'ctx_search',
-    description: 'Search tool output stored by context-manager. Returns ranked chunk previews with sequence numbers; fetch a full chunk with ctx_resume(seq).',
+    description: 'Search tool output stored by context-manager (CJK-aware, ranked by relevance and recency). Returns chunk previews with sequence numbers; fetch a full chunk with ctx_resume(seq).',
     parameters: {
       type: 'object',
       properties: {
@@ -28,17 +32,39 @@ export function registerTools(ctx, cfg, store, cwdOf) {
       const queries = Array.isArray(args?.queries) ? args.queries : [];
       const q = ftsQuery(queries.join(' '));
       if (!q) return 'No usable query words. Provide alphanumeric or CJK words (2+ chars).';
+      const words = ftsWords(queries.join(' '));
       const { db } = store.dbFor(cwdOf(exec));
       const sessionId = String(exec.agent?.id ?? 'unknown');
       const scope = args?.scope === 'session' ? sessionId : undefined;
       const limit = Math.min(Math.max(Number(args?.limit) || 8, 1), 20);
       let hits;
-      try { hits = store.ftsSearch(db, q, { sessionId: scope, limit }); } catch (e) { return `Search failed: ${e.message}`; }
+      try { hits = store.ftsSearch(db, q, { sessionId: scope, limit, words }); } catch (e) { return `Search failed: ${e.message}`; }
       if (hits.length === 0) return 'No stored chunks match. Try different keywords or scope.';
       const lines = hits.map((h) => `seq=${h.seq} · ${h.tool} · ${h.bytes} B · ${oneLine(h.text)}`);
       return `Matches (use ctx_resume(seq) for full text):\n${lines.join('\n')}`;
     },
-  });
+  },
+  {
+    name: 'ctx_stats',
+    description: 'Show context-manager storage statistics: offloaded tool calls, chunk counts, sizes, sessions and index range per project.',
+    parameters: { type: 'object', properties: {} },
+    output: {
+      schema: { type: 'string' },
+      render: (_args, value) => [{ type: 'text', text: String(value) }],
+    },
+    async execute() {
+      const stats = store.stats();
+      if (!stats.length) return 'No stored chunks yet. Tool output is offloaded automatically once it exceeds the replacement threshold.';
+      const totalCalls = stats.reduce((a, s) => a + s.calls, 0);
+      const totalChunks = stats.reduce((a, s) => a + s.chunks, 0);
+      const totalBytes = stats.reduce((a, s) => a + s.bytes, 0);
+      const lines = stats.map((s) => `project ${s.key.slice(0, 8)}…: ${s.calls} calls · ${s.chunks} chunks · ${fmtBytes(s.bytes)} offloaded · ${s.sessions} sessions · ${s.tools} tools · ${day(s.first)} → ${day(s.last)} · db ${fmtBytes(s.dbBytes)}`);
+      return `Context-manager stats (${stats.length} project database(s)):\n${lines.join('\n')}\nTotal: ${totalCalls} calls · ${totalChunks} chunks · ${fmtBytes(totalBytes)} offloaded. Use ctx_search to query, ctx_resume(seq) to fetch.`;
+    },
+  },
+  ];
+
+  for (const t of tools) ctx.tools.register(t);
 
   ctx.tools.register({
     name: 'ctx_resume',

@@ -1,4 +1,4 @@
-import { splitChunks, ftsQuery } from './chunk.js';
+import { splitChunks, ftsQuery, ftsWords } from './chunk.js';
 
 const byteLen = (s) => Buffer.byteLength(s, 'utf8');
 
@@ -26,7 +26,8 @@ export function registerCapture(ctx, cfg, store, cwdOf) {
       let hits = [];
       const q = ftsQuery(intent);
       if (q) {
-        try { hits = store.ftsSearch(db, q, { limit: 8 }); } catch { hits = []; }
+        // Same batch => identical timestamps; rank by relevance only.
+        try { hits = store.ftsSearch(db, q, { limit: 8, words: ftsWords(intent), recency: false }); } catch { hits = []; }
       }
       if (hits.length === 0) hits = db.prepare('SELECT seq, tool, ord, bytes, text FROM chunks WHERE journal_seq = ? ORDER BY ord LIMIT 8').all(journalSeq);
 

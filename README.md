@@ -9,7 +9,7 @@ Unified context management for DeepSeek Harness: auto-compaction ratio control p
 ## 功能 / Features
 
 - **自动压缩控制 / Auto-compaction control**:面板滑杆调压缩阈值(20%–80%),即时生效并持久化到 `~/.dsh/compact-control.json`;「立即压缩」手动触发;显示当前模型、用量/窗口/触发线、彩色进度条。
-- **上下文卸载 / Context offloading**:超过阈值的工具输出全文存入按项目分库的 SQLite(FTS5),模型视图只留摘要与检索指针;`ctx_search` / `ctx_resume` 取回,零信息损失,会话日志始终无损。
+- **上下文卸载 / Context offloading**:超过阈值的工具输出全文存入按项目分库的 SQLite(FTS5,中文单字+二元组索引),模型视图只留摘要与检索指针;`ctx_search`(相关度+时效混合排序,中文友好)/ `ctx_resume` / `ctx_stats` 取回与统计,零信息损失,会话日志始终无损。
 - **胶囊状态 / Pill**:输入栏左侧胶囊显示已存字节、压缩比例、用量/窗口与绿/红触发状态点。
 
 ![面板](docs/assets/ui-panel.png)

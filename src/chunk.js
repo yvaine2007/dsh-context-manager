@@ -39,8 +39,30 @@ export function splitChunks(text, targetBytes) {
   return chunks.filter((c) => c.length > 0);
 }
 
-// Extract a BM25-friendly query from free text: deduped words, quoted, OR-joined.
+// Extract a BM25-friendly query from free text. CJK words are expanded to
+// the same character+bigram tokens the index stores (see tokenize.js), so
+// Chinese queries match at token level instead of whole-phrase level.
+// Tokens are OR-joined for recall; ranking blends relevance and recency.
+const CJK_RE = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/;
+
+function expandWord(w, out) {
+  if (CJK_RE.test(w)) {
+    out.add(w);
+    for (let k = 0; k + 1 < w.length; k += 1) out.add(w.slice(k, k + 2));
+  } else {
+    out.add(w.toLowerCase());
+  }
+}
+
 export function ftsQuery(text, maxWords = 12) {
   const words = [...new Set(String(text).match(/[A-Za-z0-9_]{2,}|[\u4e00-\u9fff]{2,}/g) || [])].slice(0, maxWords);
-  return words.map((w) => `"${w.replaceAll('"', '')}"`).join(' OR ');
+  const tokens = new Set();
+  for (const w of words) expandWord(w, tokens);
+  const quoted = [...tokens].slice(0, maxWords * 3).map((t) => `"${t.replaceAll('"', '')}"`);
+  return quoted.join(' OR ');
+}
+
+// Original (unexpanded) query words, for the JS precision pass in ftsSearch.
+export function ftsWords(text, maxWords = 12) {
+  return [...new Set(String(text).match(/[A-Za-z0-9_]{2,}|[\u4e00-\u9fff]{2,}/g) || [])].slice(0, maxWords);
 }

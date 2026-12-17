@@ -17,7 +17,7 @@ Unified context management for DeepSeek Harness: auto-compaction ratio control p
 
 1. **自动压缩接管**:压缩比例(20%–80%)即时打补丁到每个压缩引擎(`agent/created`、`agent/status=idle`、`agent/pre-step` 三重再断言,新会话自动同步),持久化到 `~/.dsh/compact-control.json`(与 dsh-compact-threshold 共用同一文件,两者可共存、互相同步)。不依赖该插件。
 2. **大输出卸载**:超过 `replaceTriggerBytes` 的工具结果按行对齐分块,全文存入按项目分库的 SQLite(FTS5),模型视图只留最相关块摘要与检索指针;会话日志始终无损,索引只是派生缓存。
-3. **检索取回**:`ctx_search`(BM25 排序预览)+ `ctx_resume`(按序号取回完整块),零信息损失。
+3. **检索取回**:`ctx_search`(中文友好的混合排序:FTS5 召回 + 时效融合 + 子串精排)+ `ctx_resume`(按序号取回完整块)+ `ctx_stats`(存储统计),零信息损失。
 
 ## 使用方法
 
@@ -42,7 +42,7 @@ Unified context management for DeepSeek Harness: auto-compaction ratio control p
 
 ## 数据
 
-每个项目(会话工作目录哈希)一个 `store.db`(WAL)。表:`journal`(每次替换一行)、`chunks`(完整块文本)、`chunks_fts`(FTS5 外部内容索引)。
+每个项目(会话工作目录哈希)一个 `store.db`(WAL)。表:`journal`(每次替换一行)、`chunks`(完整块文本)、`chunks_idx`(FTS5 无内容索引,存 JS 分词后的文本:中文单字+二元组,英文小写词)。旧版 `chunks_fts` 索引在打开时自动迁移重建,原文不丢。
 
 ## 兼容性与升级
 
@@ -53,5 +53,5 @@ Unified context management for DeepSeek Harness: auto-compaction ratio control p
 
 ## Limits
 
-- BM25 用默认 unicode61 分词:中文匹配较粗(词组级,非分词)。
-- 当前版本仅 BM25 排序;RRF 时效融合与 `ctx_stats` 在计划中。
+- 中文检索为「单字+二元组」索引 + 子串精排的混合方案,非真正分词(无外部词典依赖);生僻词组可能召回略宽,由精排兜底。
+- 时效融合权重(0.7 相关 / 0.3 时效,约 3 天衰减)为经验值,未做 A/B 调优。
