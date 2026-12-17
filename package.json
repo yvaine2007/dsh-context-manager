@@ -4,7 +4,7 @@
   "license": "MIT",
   "repository": { "type": "git", "url": "https://github.com/yvaine2007/dsh-context-manager.git" },
   "type": "module",
-  "description": "dsh-????????????????Unified context management: auto-compaction control + SQLite tool-output offload with ctx_search/ctx_resume.",
+  "description": "dsh-上下文管理器:自动压缩阈值控制 + SQLite 工具输出卸载(ctx_search/ctx_resume),胶囊+面板 UI。",
   "engines": { "dsh": ">=0.3.0-rc.2" },
   "exports": {
     ".": "./index.js",
