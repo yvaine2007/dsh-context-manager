@@ -28,6 +28,12 @@ const dbPath = join(dir, key, 'store.db');
 }
 
 const store = new Store(dir);
+
+// Regression: stats() first must NOT cache unmigrated handles that later
+// break ctx_search ("no such table: chunks_idx").
+const earlyStats = store.stats();
+console.log('stats-before-migration ok:', earlyStats.length === 1 && earlyStats[0].chunks === 3);
+
 const { db } = store.dbFor(cwd);
 
 console.log('old fts dropped:', db.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name='chunks_fts'").get().n === 0);
@@ -51,7 +57,7 @@ store.insertChunks(db, { journalSeq: js, sessionId: 's2', tool: 'pwsh', chunks: 
 const hitsNew = store.ftsSearch(db, '"分" OR "词" OR "分词"', { limit: 5, words: ['分词'] });
 console.log('new-insert ok:', hitsNew.length > 0 && hitsNew[0].text.includes('分词'));
 
-// stats + resume
+// stats again + resume
 console.log('stats:', JSON.stringify(store.stats().map((s) => ({ calls: s.calls, chunks: s.chunks, sessions: s.sessions }))));
 console.log('resume ok:', !!store.resume(db, 2) && store.resume(db, 2).text.includes('配置'));
 console.log('ALL DONE');

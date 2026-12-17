@@ -94,18 +94,35 @@ export class Store {
     this.cache = new Map();
   }
 
+  // Open (or reuse) a project DB, guaranteeing schema + migrated FTS index.
+  // Every cached handle MUST go through here, otherwise stats/totals could
+  // cache unmigrated handles that later searches reuse (missing chunks_idx).
+  openKey(key) {
+    const cached = this.cache.get(key);
+    if (cached) return cached;
+    try {
+      if (!existsSync(join(this.dir, key, 'store.db'))) return null;
+      const db = new DatabaseSync(join(this.dir, key, 'store.db'));
+      db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;');
+      db.exec(SCHEMA);
+      migrateFts(db);
+      this.cache.set(key, db);
+      return db;
+    } catch { return null; }
+  }
+
   dbFor(cwd) {
     const key = projectKey(cwd);
     let db = this.cache.get(key);
     if (db) return { db, key };
     const dir = join(this.dir, key);
     mkdirSync(dir, { recursive: true });
-      db = new DatabaseSync(join(dir, 'store.db'));
-      db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;');
-      db.exec(SCHEMA);
-      migrateFts(db);
-      this.cache.set(key, db);
-      return { db, key };
+    db = new DatabaseSync(join(dir, 'store.db'));
+    db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;');
+    db.exec(SCHEMA);
+    migrateFts(db);
+    this.cache.set(key, db);
+    return { db, key };
   }
 
   insertCall(db, { sessionId, tool, intent, bytes, chunkCount }) {
@@ -169,15 +186,8 @@ export class Store {
     let keys = [];
     try { keys = readdirSync(this.dir); } catch { keys = []; }
     for (const key of keys) {
-      let db = this.cache.get(key);
-      if (!db) {
-        try {
-          if (!existsSync(join(this.dir, key, 'store.db'))) continue;
-          db = new DatabaseSync(join(this.dir, key, 'store.db'));
-          db.exec('PRAGMA busy_timeout=5000;');
-          this.cache.set(key, db);
-        } catch { continue; }
-      }
+      const db = this.openKey(key);
+      if (!db) continue;
       try {
         const c = db.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(bytes), 0) AS b, COUNT(DISTINCT session_id) AS s, COUNT(DISTINCT tool) AS t, MIN(created_at) AS first, MAX(created_at) AS last FROM chunks').get();
         const j = db.prepare('SELECT COUNT(*) AS n FROM journal').get();
@@ -198,15 +208,8 @@ export class Store {
     let keys = [];
     try { keys = readdirSync(this.dir); } catch { keys = []; }
     for (const key of keys) {
-      let db = this.cache.get(key);
-      if (!db) {
-        try {
-          if (!existsSync(join(this.dir, key, 'store.db'))) continue;
-          db = new DatabaseSync(join(this.dir, key, 'store.db'));
-          db.exec('PRAGMA busy_timeout=5000;');
-          this.cache.set(key, db);
-        } catch { continue; }
-      }
+      const db = this.openKey(key);
+      if (!db) continue;
       try {
         const j = db.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(bytes), 0) AS b FROM journal').get();
         const c = db.prepare('SELECT COUNT(*) AS n FROM chunks').get();
