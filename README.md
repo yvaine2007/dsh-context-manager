@@ -16,6 +16,51 @@ Unified context management for DeepSeek Harness: auto-compaction ratio control p
 
 兼容性:开发/测试于 DSH 0.3.0-rc.2 桌面版,`engines` 放宽为 `>=0.3.0-rc.2` 以兼容未来升级;详见 [docs/DETAIL.md](docs/DETAIL.md) 的「兼容性与升级」。
 
+## 大输出摘存:它解决什么问题 / Why offloading matters
+
+**一句话版**:压缩解决「上下文满了怎么办」,摘存解决「上下文本来就不该这么快满」——它让大工具输出**根本不进模型上下文**,改存本地数据库,需要时精确取回,零信息损失。
+
+### 问题场景
+
+模型每次调用工具,**完整输出**都会进入上下文:`web_fetch` 抓一个网页可能几十 KB,`read` 读一个大文件、搜索返回几千行结果都是常态。这些内容大多是「一次性材料」——模型通常只用其中一两段。可一旦进了上下文:
+
+- 它会**占着 token 直到下一次压缩**,哪怕后面再也不会被引用;
+- 上下文很快填满 → **压缩被更早、更频繁地触发** → 压缩是有损概括,细节被压掉;
+- token 费用上涨,响应变慢。
+
+### 与压缩的区别
+
+| | 自动压缩 | 大输出摘存 |
+| --- | --- | --- |
+| 作用对象 | 整段会话历史 | 单条大工具输出 |
+| 时机 | 事后(用量到触发线才压) | 事前(产生时就拦截) |
+| 信息 | 有损(概括改写) | 无损(全文入库,随时取回) |
+
+打个比方:压缩是「行李箱塞满了,把旧衣服挤一挤」;摘存是「大箱子干脆别搬进房间——存进仓库(本地 SQLite),房间里只留一张提货单(检索指针),要用再去取」。
+
+### 工作流程(全自动,无需操作)
+
+1. 工具结果超过 `replaceTriggerBytes`(默认 4KB)→ 按行对齐分块,全文存入按项目分库的 SQLite(`~/.dsh-context-manager`,FTS5 索引);
+2. 按当前调用意图检索最相关的块,只内联预算以内(默认 ≤2KB)的部分——模型看到的是摘要 + 「已存 N 块,可用 ctx_search 检索」的指针;
+3. **会话原始记录始终不改**,索引只是派生缓存,删了索引也不丢原文;
+4. 需要细节时:`ctx_search` 搜索(中文友好,相关度+时效排序)→ 拿到序号 → `ctx_resume(seq)` 取回完整块。库按项目分,同一项目**换会话也能搜到**之前存的内容。
+
+### 量化例子
+
+抓取一个 50KB 的网页:
+
+- **不摘存**:约 50KB 全文进上下文,吃掉窗口的一大块;
+- **摘存**:约 2KB 摘要进上下文(几百 token),其余 48KB 在本地库里,随时可精确取回。
+
+收益:有效上下文窗口变长、压缩推迟、同样窗口能干更多轮活;而且不是「扔掉」信息,是「换个地方存」。
+
+### 边界
+
+- 不超过阈值的输出不受影响;`excludeTools` 里的工具不拦截;
+- 不想用可在配置里设 `enabled: false`(压缩接管功能不受影响)。
+
+> **English summary**: Auto-compaction shrinks the whole conversation after it grows too large (lossy). Offloading works one layer earlier: oversized tool results never fully enter the model's context — they are chunked into a per-project local SQLite (FTS5) index, the model only sees a compact summary plus retrieval pointers, and exact chunks can be pulled back on demand via `ctx_search` / `ctx_resume`. Lossless, and searchable across sessions of the same project.
+
 ## 安装 / Install
 
 桌面版与 WEB 版通用(纯 JS + Node 22+ 内置 SQLite,无平台依赖)。三种源任选:
