@@ -61,6 +61,23 @@ Unified context management for DeepSeek Harness: auto-compaction ratio control p
 
 > **English summary**: Auto-compaction shrinks the whole conversation after it grows too large (lossy). Offloading works one layer earlier: oversized tool results never fully enter the model's context — they are chunked into a per-project local SQLite (FTS5) index, the model only sees a compact summary plus retrieval pointers, and exact chunks can be pulled back on demand via `ctx_search` / `ctx_resume`. Lossless, and searchable across sessions of the same project.
 
+## 面板参数说明 / Panel guide
+
+面板「节省统计」区的四个数字,都是**跨所有项目汇总**(即 `~/.dsh-context-manager` 下全部项目库的累计,不只是当前会话):
+
+| 参数 | 通俗含义 |
+| --- | --- |
+| **已存字节** | 迄今被「摘存」的工具输出**原始总大小**——也就是替模型挡在上下文之外的内容总量。这个数字越大,省下的 token 越多。 |
+| **替换次数** | 发生过多少次摘存:每有一条工具结果超过阈值、被换成「摘要+检索指针」,就计 1 次。 |
+| **分块数** | 被摘存的全部分解成了多少个块。全文按行切成块(默认目标约 1KB/块),检索(`ctx_search`/`ctx_resume`)以块为单位,所以取回时只拿需要的那一段,不用整篇拖回来。 |
+| **替换阈值** | 判断标准(滑杆,512 B – 64 KB,默认 4 KB):工具结果**超过**它才摘存,不超过就原样放行。调低 = 更激进(省得更多,但摘要变多、模型偶尔要取回);调高 = 更保守。 |
+
+**三个数字怎么关联**:已存字节 ÷ 替换次数 ≈ 平均每次摘存取出的量;已存字节 ÷ 分块数 ≈ 平均每块大小。例:面板显示「已存 1.2 MB / 92 次 / 1510 块」,即平均每次替换省下约 13 KB,全文被切成 1510 块待取。
+
+**阈值怎么调**:一般不用动。经常抓网页/读大文件、想多省 token → 调低到 2 KB;觉得模型频繁说「已存 N 块」要去取回、打断节奏 → 调高到 8–16 KB。改完即时生效,持久化在 `dataDir/overrides.json`。
+
+> **English summary**: The four panel stats aggregate offloading across all project databases: **stored bytes** = total original size kept out of the context; **replacements** = how many tool results were offloaded; **chunks** = how many retrievable pieces the stored text was split into; **threshold** = the size above which a tool result gets offloaded (slider, 512 B–64 KB, default 4 KB).
+
 ## 安装 / Install
 
 桌面版与 WEB 版通用(纯 JS + Node 22+ 内置 SQLite,无平台依赖)。三种源任选:
