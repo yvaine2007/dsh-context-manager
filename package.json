@@ -1,10 +1,10 @@
-{
+﻿{
   "name": "dsh-context-control",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "license": "MIT",
   "repository": { "type": "git", "url": "https://github.com/yvaine2007/dsh-context-manager.git" },
   "type": "module",
-  "description": "dsh-上下文管理器 · Unified context management: auto-compaction control + SQLite tool-output offload with ctx_search/ctx_resume.",
+  "description": "dsh-涓婁笅鏂囩鐞嗗櫒 路 Unified context management: auto-compaction control + SQLite tool-output offload with ctx_search/ctx_resume.",
   "engines": { "dsh": ">=0.3.0-rc.2" },
   "exports": {
     ".": "./index.js",
