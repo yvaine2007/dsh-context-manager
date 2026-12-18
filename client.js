@@ -227,14 +227,18 @@ window.__ModuleLoader__.load({
         const wrap = el?.parentElement;
         if (!el || !wrap) return;
         const wr = wrap.getBoundingClientRect();
+        // 只认真正的大滚动容器(会话区),排除输入框附近的小包裹层
         let clipTop = 8;
+        let best = null;
         for (let node = wrap; node && node !== document.body; node = node.parentElement) {
           const st = getComputedStyle(node);
-          if (/(auto|scroll|hidden)/.test(st.overflowY || '')) {
-            clipTop = Math.max(clipTop, node.getBoundingClientRect().top + 8);
-            break;
+          const oy = st.overflowY || '';
+          if (oy === 'auto' || oy === 'scroll') {
+            const r = node.getBoundingClientRect();
+            if (r.top < wr.top - 40 && r.height > 120 && (!best || r.height > best.height)) best = r;
           }
         }
+        if (best) clipTop = Math.max(8, best.top + 8);
         const top = clipTop + 8;
         el.style.top = `${Math.max(8, top - wr.top)}px`;
         el.style.maxHeight = `${Math.max(220, wr.top - 12 - top)}px`;
