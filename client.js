@@ -221,27 +221,29 @@ window.__ModuleLoader__.load({
       const totalCalls = state?.stats?.reduce((acc, p) => acc + (p.calls || 0), 0) ?? 0;
       const totalChunks = state?.stats?.reduce((acc, p) => acc + (p.chunks || 0), 0) ?? 0;
 
-      // 打开时定位:找到最近的可滚动/裁剪祖先,把面板顶边压到它下方,避免小窗时被裁切
+      // 打开时定位:先按理想位置放胶囊上方,再用 elementFromPoint 探针检测顶边是否被裁剪,
+      // 被裁就逐步下压到探针命中面板为止——不依赖任何 DOM 结构假设
       const positionPop = () => {
         const el = popRef.current;
         const wrap = el?.parentElement;
         if (!el || !wrap) return;
         const wr = wrap.getBoundingClientRect();
-        // 只认真正的大滚动容器(会话区),排除输入框附近的小包裹层
-        let clipTop = 8;
-        let best = null;
-        for (let node = wrap; node && node !== document.body; node = node.parentElement) {
-          const st = getComputedStyle(node);
-          const oy = st.overflowY || '';
-          if (oy === 'auto' || oy === 'scroll') {
-            const r = node.getBoundingClientRect();
-            if (r.top < wr.top - 40 && r.height > 120 && (!best || r.height > best.height)) best = r;
-          }
-        }
-        if (best) clipTop = Math.max(8, best.top + 8);
-        const top = clipTop + 8;
-        el.style.top = `${Math.max(8, top - wr.top)}px`;
-        el.style.maxHeight = `${Math.max(220, wr.top - 12 - top)}px`;
+        const cx = wr.left + 140;
+        const inside = (y) => {
+          const n = document.elementFromPoint(cx, y);
+          return !!n && el.contains(n);
+        };
+        const apply = (T) => {
+          el.style.top = `${T - wr.top}px`;
+          el.style.maxHeight = `${Math.max(220, wr.top - 12 - T)}px`;
+        };
+        el.style.maxHeight = 'none';
+        el.style.top = 'auto';
+        const h = el.offsetHeight || 320;
+        let T = Math.max(8, wr.top - 10 - h);
+        apply(T);
+        let guard = 0;
+        while (T < wr.top - 60 && guard++ < 25 && !inside(T + 6)) { T += 20; apply(T); }
         el.scrollTop = 0;
       };
 
