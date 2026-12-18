@@ -28,6 +28,8 @@ window.__ModuleLoader__.load({
       error: '操作失败',
       empty: '暂无入库数据',
       offload: '大输出摘存',
+      view: '查看',
+      collapse: '收起',
       handoff: '上下文交接',
       handoffFile: '交接文件',
       gen: '生成交接',
@@ -62,6 +64,8 @@ window.__ModuleLoader__.load({
       error: 'Failed',
       empty: 'No stored data yet',
       offload: 'Output offload',
+      view: 'View',
+      collapse: 'Hide',
       handoff: 'Context handoff',
       handoffFile: 'Handoff file',
       gen: 'Generate handoff',
@@ -138,6 +142,7 @@ window.__ModuleLoader__.load({
       const [models, setModels] = React.useState(null);
       const [modelSel, setModelSel] = React.useState('');
       const [genBusy, setGenBusy] = React.useState(false);
+      const [docText, setDocText] = React.useState(null);
       const modelSynced = React.useRef(false);
       const t = (key) => {
         const lang = props?.locale?.lang ?? 'zh';
@@ -294,6 +299,7 @@ window.__ModuleLoader__.load({
               const hid = await hi.json();
               if (hid?.ok) setHandoffInfo(hid);
             } catch { /* status refresh is best effort */ }
+            if (docText !== null) loadDoc();
           } else if (data?.error === 'busy') {
             setFlash(t('busy'));
           } else {
@@ -303,6 +309,15 @@ window.__ModuleLoader__.load({
         setGenBusy(false);
         setTimeout(() => setFlash(''), 3000);
       };
+
+      const loadDoc = async () => {
+        try {
+          const res = await fetch('api/context-manager/handoff-read', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sessionId: props?.sessionId }) });
+          const data = await res.json();
+          setDocText(data?.ok && data.exists ? (data.text || t('empty')) : t('noHandoff'));
+        } catch { setDocText(t('error')); }
+      };
+      const toggleDoc = () => { if (docText !== null) setDocText(null); else loadDoc(); };
 
       const overTrigger = compactInfo?.thresholdTokens != null && compactInfo.usedTokens >= compactInfo.thresholdTokens;
       const barPct = compactInfo?.contextWindow ? Math.min(100, Math.round((compactInfo.usedTokens / compactInfo.contextWindow) * 100)) : 0;
@@ -363,7 +378,15 @@ window.__ModuleLoader__.load({
             ),
             h('div', { className: 'cs-row' },
               h('button', { type: 'button', className: 'cs-btn', onClick: generateHandoff, disabled: genBusy }, genBusy ? t('generating') : t('gen')),
+              h('button', { type: 'button', className: 'cs-btn', onClick: toggleDoc, disabled: genBusy || !handoffInfo?.exists }, docText !== null ? t('collapse') : t('view')),
             ),
+            docText !== null ? h('div', {
+              style: {
+                marginTop: 6, padding: 8, borderRadius: 6,
+                border: '1px solid var(--dsw-alias-border, #eaeef2)', background: 'var(--dsw-alias-bg-subtle, #f6f8fa)',
+                maxHeight: 260, overflowY: 'auto', whiteSpace: 'pre-wrap', fontSize: 11, lineHeight: 1.5,
+              },
+            }, docText) : null,
           ),
           h(React.Fragment, null,
             h('div', { style: { borderTop: '1px solid var(--dsw-alias-border, #eaeef2)', margin: '10px 0 6px' } }),

@@ -248,6 +248,16 @@ export function apply(ctx, config) {
         model: cfg.handoffModel ?? null,
       });
     });
+    route('/api/context-manager/handoff-read', async (request) => {
+      const body = await readBody(request);
+      const agent = getAgent(body?.sessionId);
+      if (!agent) return json({ ok: false, error: 'session-not-found' });
+      const r = handoff.read(cwdOfAgent(agent));
+      if (!r.exists) return json({ ok: true, exists: false, text: '', path: r.path });
+      const MAX_CHARS = 200000;
+      const text = r.text.length > MAX_CHARS ? `${r.text.slice(0, MAX_CHARS)}\n…` : r.text;
+      return json({ ok: true, exists: true, text, path: r.path });
+    });
     route('/api/context-manager/handoff-models', async (request) => {
       const body = await readBody(request);
       const llm = ctx.get('llm');
