@@ -110,7 +110,7 @@ window.__ModuleLoader__.load({
         border: 1px solid var(--dsw-alias-border, #d0d7de); background: var(--dsw-alias-bg-subtle, #f6f8fa);
         color: var(--dsw-alias-fg, #24292f); font-size: 12px; cursor: pointer; }
       .cs-pill.cs-off { opacity: 0.55; }
-      .cs-pop { position: absolute; bottom: calc(100% + 10px); left: 0; width: 280px; z-index: 1200;
+      .cs-pop { position: absolute; left: 0; width: 280px; z-index: 1200;
         max-height: calc(100vh - 190px); overflow-y: auto; overscroll-behavior: contain;
         border: 1px solid var(--dsw-alias-border, #d0d7de); border-radius: 10px; background: var(--dsw-alias-bg, #fff);
         color: var(--dsw-alias-fg, #24292f); box-shadow: 0 8px 24px rgba(0,0,0,0.18); padding: 12px; font-size: 12px; }
@@ -221,13 +221,33 @@ window.__ModuleLoader__.load({
       const totalCalls = state?.stats?.reduce((acc, p) => acc + (p.calls || 0), 0) ?? 0;
       const totalChunks = state?.stats?.reduce((acc, p) => acc + (p.chunks || 0), 0) ?? 0;
 
+      // 打开时定位:找到最近的可滚动/裁剪祖先,把面板顶边压到它下方,避免小窗时被裁切
+      const positionPop = () => {
+        const el = popRef.current;
+        const wrap = el?.parentElement;
+        if (!el || !wrap) return;
+        const wr = wrap.getBoundingClientRect();
+        let clipTop = 8;
+        for (let node = wrap; node && node !== document.body; node = node.parentElement) {
+          const st = getComputedStyle(node);
+          if (/(auto|scroll|hidden)/.test(st.overflowY || '')) {
+            clipTop = Math.max(clipTop, node.getBoundingClientRect().top + 8);
+            break;
+          }
+        }
+        const top = clipTop + 8;
+        el.style.top = `${Math.max(8, top - wr.top)}px`;
+        el.style.maxHeight = `${Math.max(220, wr.top - 12 - top)}px`;
+        el.scrollTop = 0;
+      };
+
       const toggle = () => {
         const el = popRef.current;
         if (!el) return;
         const show = el.style.display === 'none';
         openRef.current = show;
         el.style.display = show ? 'block' : 'none';
-        if (show) { load(); if (models === null) fetchModels(false); }
+        if (show) { positionPop(); load(); if (models === null) fetchModels(false); }
       };
 
       const compactNow = async () => {
