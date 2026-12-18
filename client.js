@@ -111,6 +111,7 @@ window.__ModuleLoader__.load({
         color: var(--dsw-alias-fg, #24292f); font-size: 12px; cursor: pointer; }
       .cs-pill.cs-off { opacity: 0.55; }
       .cs-pop { position: absolute; bottom: calc(100% + 10px); left: 0; width: 280px; z-index: 1200;
+        max-height: calc(100vh - 190px); overflow-y: auto; overscroll-behavior: contain;
         border: 1px solid var(--dsw-alias-border, #d0d7de); border-radius: 10px; background: var(--dsw-alias-bg, #fff);
         color: var(--dsw-alias-fg, #24292f); box-shadow: 0 8px 24px rgba(0,0,0,0.18); padding: 12px; font-size: 12px; }
       .cs-row { display: flex; justify-content: space-between; align-items: center; margin: 6px 0; }
