@@ -1,10 +1,10 @@
 {
   "name": "dsh-context-control",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "license": "MIT",
   "repository": { "type": "git", "url": "https://github.com/yvaine2007/dsh-context-manager.git" },
   "type": "module",
-  "description": "dsh-??????:???????? + SQLite ??????(ctx_search/ctx_resume),??+?? UI?",
+  "description": "dsh-上下文管理器:自动压缩阈值控制 + SQLite 工具输出卸载(ctx_search/ctx_resume) + 一键 LLM 会话交接生成,胶囊+面板 UI。",
   "engines": { "dsh": ">=0.3.0-rc.2" },
   "exports": {
     ".": "./index.js",

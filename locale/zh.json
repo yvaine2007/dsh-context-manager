@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "上下文管理器",
-    "description": "上下文一体管理:可调自动压缩阈值、即时压缩、会话用量/窗口/触发线可视化;大型工具输出存本地 SQLite(FTS5 索引)只回摘要,ctx_search/ctx_resume 检索取回,零信息损失。",
+    "description": "上下文一体管理:可调自动压缩阈值、即时压缩、会话用量/窗口/触发线可视化;大型工具输出存本地 SQLite(FTS5 索引)只回摘要,ctx_search/ctx_resume 检索取回,零信息损失;一键让模型总结当前会话生成结构化交接文档(HANDOFF.md),跨会话无缝接手。",
     "detail": "docs/DETAIL.md"
   }
 }

@@ -10,7 +10,7 @@ window.__ModuleLoader__.load({
       pill: '上下文管理',
       off: '已停用',
       title: '上下文管理',
-      subtitle: '自动压缩 + 大输出摘存,一处看状态、调参数',
+      subtitle: '自动压缩 + 大输出摘存 + 一键交接,一处看状态、调参数',
       compact: '自动压缩',
       model: '当前模型',
       used: '当前用量',
@@ -27,12 +27,23 @@ window.__ModuleLoader__.load({
       saved: '已保存',
       error: '操作失败',
       empty: '暂无入库数据',
+      handoff: '交接',
+      handoffFile: '交接文件',
+      gen: '生成交接',
+      generating: '生成交接中…',
+      generated: '交接已生成',
+      genFail: '生成失败',
+      handoffModel: '总结模型',
+      followSession: '跟随当前会话',
+      noHandoff: '暂无交接文件',
+      archived: '份存档',
+      busy: '会话忙,请等本轮结束',
     };
     const EN = {
       pill: 'Context manager',
       off: 'off',
       title: 'Context manager',
-      subtitle: 'Auto-compaction plus large-output offload, one panel for status and tuning',
+      subtitle: 'Auto-compaction, large-output offload and one-click handoff, one panel for status and tuning',
       compact: 'Auto-compaction',
       model: 'Model',
       used: 'Used',
@@ -49,6 +60,17 @@ window.__ModuleLoader__.load({
       saved: 'Saved',
       error: 'Failed',
       empty: 'No stored data yet',
+      handoff: 'Handoff',
+      handoffFile: 'Handoff file',
+      gen: 'Generate handoff',
+      generating: 'Generating…',
+      generated: 'Handoff generated',
+      genFail: 'Generation failed',
+      handoffModel: 'Summary model',
+      followSession: 'Follow session',
+      noHandoff: 'No handoff yet',
+      archived: 'archived',
+      busy: 'Session busy — wait for the turn',
     };
 
     const fmt = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : n >= 1024 ? `${Math.round(n / 1024)} KB` : `${n} B`);
@@ -109,6 +131,11 @@ window.__ModuleLoader__.load({
       const [flash, setFlash] = React.useState('');
       const [compactPct, setCompactPct] = React.useState(null);
       const [compactInfo, setCompactInfo] = React.useState(null);
+      const [handoffInfo, setHandoffInfo] = React.useState(null);
+      const [models, setModels] = React.useState(null);
+      const [modelSel, setModelSel] = React.useState('');
+      const [genBusy, setGenBusy] = React.useState(false);
+      const modelSynced = React.useRef(false);
       const t = (key) => {
         const lang = props?.locale?.lang ?? 'zh';
         return (lang.startsWith('zh') ? ZH : EN)[key] ?? key;
@@ -134,9 +161,28 @@ window.__ModuleLoader__.load({
           if (pct != null) setCompactPct((v) => (openRef.current ? v : pct));
           if (cd && cd.ok) setCompactInfo(cd);
         } catch { /* keep last */ }
+        try {
+          const hi = await fetch('api/context-manager/handoff-info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sessionId: props?.sessionId }) });
+          const hid = await hi.json();
+          if (hid && hid.ok) {
+            setHandoffInfo(hid);
+            if (!modelSynced.current) {
+              modelSynced.current = true;
+              setModelSel(hid.model ? `${hid.model.provider}/${hid.model.model}` : '');
+            }
+          }
+        } catch { /* keep last */ }
       }, []);
 
       React.useEffect(() => { load(); }, [load]);
+
+      const fetchModels = React.useCallback(async (refresh) => {
+        try {
+          const res = await fetch('api/context-manager/handoff-models', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(refresh ? { refresh: true } : {}) });
+          const data = await res.json();
+          if (data && data.ok && Array.isArray(data.providers)) setModels(data.providers);
+        } catch { /* keep last */ }
+      }, []);
 
       const save = async () => {
         setFlash(t('saving'));
@@ -178,7 +224,7 @@ window.__ModuleLoader__.load({
         const show = el.style.display === 'none';
         openRef.current = show;
         el.style.display = show ? 'block' : 'none';
-        if (show) load();
+        if (show) { load(); if (models === null) fetchModels(false); }
       };
 
       const compactNow = async () => {
@@ -190,6 +236,43 @@ window.__ModuleLoader__.load({
           setTimeout(load, 800);
         } catch { setFlash(t('error')); }
         setTimeout(() => setFlash(''), 2000);
+      };
+
+      const onModelChange = async (e) => {
+        const v = e.target.value;
+        setModelSel(v);
+        const slash = v.indexOf('/');
+        const payload = v && slash > 0 ? { provider: v.slice(0, slash), model: v.slice(slash + 1) } : { clear: true };
+        try {
+          const res = await fetch('api/context-manager/handoff-set', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
+          const data = await res.json();
+          setFlash(data?.ok ? t('saved') : t('error'));
+        } catch { setFlash(t('error')); }
+        setTimeout(() => setFlash(''), 2000);
+      };
+
+      const generateHandoff = async () => {
+        if (genBusy) return;
+        setGenBusy(true);
+        setFlash(t('generating'));
+        try {
+          const res = await fetch('api/context-manager/handoff-generate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sessionId: props?.sessionId }) });
+          const data = await res.json();
+          if (data?.ok) {
+            setFlash(`${t('generated')} · ${fmt(data.bytes)}`);
+            try {
+              const hi = await fetch('api/context-manager/handoff-info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sessionId: props?.sessionId }) });
+              const hid = await hi.json();
+              if (hid?.ok) setHandoffInfo(hid);
+            } catch { /* status refresh is best effort */ }
+          } else if (data?.error === 'busy') {
+            setFlash(t('busy'));
+          } else {
+            setFlash(`${t('genFail')} · ${data?.error ?? '?'}`);
+          }
+        } catch { setFlash(t('genFail')); }
+        setGenBusy(false);
+        setTimeout(() => setFlash(''), 3000);
       };
 
       const overTrigger = compactInfo?.thresholdTokens != null && compactInfo.usedTokens >= compactInfo.thresholdTokens;
@@ -228,6 +311,31 @@ window.__ModuleLoader__.load({
               h('button', { type: 'button', className: 'cs-btn', onClick: compactNow }, t('now')),
             ),
           ) : null,
+          h(React.Fragment, null,
+            h('div', { style: { borderTop: '1px solid var(--dsw-alias-border, #eaeef2)', margin: '10px 0 6px' } }),
+            h('div', { style: { fontWeight: 600, marginBottom: 4 } }, t('handoff')),
+            h('div', { className: 'cs-row' },
+              h('span', { className: 'cs-muted' }, t('handoffFile')),
+              h('span', null, handoffInfo?.exists ? `${fmt(handoffInfo.bytes)} · ${handoffInfo.versions ?? 0} ${t('archived')}` : t('noHandoff')),
+            ),
+            h('div', { className: 'cs-row' },
+              h('span', { className: 'cs-muted' }, t('handoffModel')),
+              h('select', {
+                value: modelSel,
+                onChange: onModelChange,
+                disabled: genBusy,
+                style: { maxWidth: 150, fontSize: 12 },
+              },
+                h('option', { value: '' }, t('followSession')),
+                ...(models ?? []).map((p) => h('optgroup', { key: p.id, label: p.name },
+                  ...(p.models ?? []).map((m) => h('option', { key: `${p.id}/${m.id}`, value: `${p.id}/${m.id}` }, m.name)),
+                )),
+              ),
+            ),
+            h('div', { className: 'cs-row' },
+              h('button', { type: 'button', className: 'cs-btn', onClick: generateHandoff, disabled: genBusy }, genBusy ? t('generating') : t('gen')),
+            ),
+          ),
           state ? h(React.Fragment, null,
             h('div', { className: 'cs-row' }, h('span', { className: 'cs-muted' }, t('stored')), h('span', null, fmt(totalBytes))),
             h('div', { className: 'cs-row' }, h('span', { className: 'cs-muted' }, t('calls')), h('span', null, String(totalCalls))),

@@ -2,8 +2,10 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { Store } from './src/store.js';
+import { HandoffStore } from './src/handoff.js';
 import { registerCapture } from './src/capture.js';
 import { registerTools } from './src/search.js';
+import { generateHandoff, listHandoffModels } from './src/handoff-generate.js';
 
 export const inject = ['tools', 'agents', 'agentPresets', 'tokenMeter', 'llm'];
 
@@ -31,6 +33,7 @@ export function apply(ctx, config) {
     chunkTargetBytes: 1024,
     excludeTools: ['skill'],
     dataDir: join(homedir(), '.dsh-context-manager'),
+    handoffModel: null,
     ...(config && typeof config === 'object' ? config : {}),
   };
   const store = new Store(cfg.dataDir);
@@ -44,7 +47,7 @@ export function apply(ctx, config) {
   const persistOverrides = () => {
     try {
       mkdirSync(cfg.dataDir, { recursive: true });
-      writeFileSync(overridePath, JSON.stringify({ enabled: cfg.enabled, replaceTriggerBytes: cfg.replaceTriggerBytes }, null, 2));
+      writeFileSync(overridePath, JSON.stringify({ enabled: cfg.enabled, replaceTriggerBytes: cfg.replaceTriggerBytes, handoffModel: cfg.handoffModel ?? null }, null, 2));
     } catch { /* best effort */ }
   };
 
@@ -53,6 +56,12 @@ export function apply(ctx, config) {
     const legacy = join(homedir(), '.dsh-context-saver');
     if (existsSync(legacy)) cfg.dataDir = legacy;
   }
+
+  // One-click LLM handoff generation (panel button) shares the ctx_handoff storage.
+  const handoff = new HandoffStore(store.dir);
+  const HANDOFF_MODEL_TTL = 5 * 60 * 1000;
+  const HANDOFF_TIMEOUT_MS = 5 * 60 * 1000;
+  let handoffModelCache = { at: 0, providers: [] };
 
   // Self-contained auto-compaction threshold control (works even with the compact plugin disabled;
   // shares ~/.dsh/compact-control.json so both stay in sync if it is re-enabled).
@@ -146,6 +155,10 @@ export function apply(ctx, config) {
     if (id) cwdCache.set(id, cwd);
     return cwd;
   };
+  // Fresh (uncached) cwd straight from a resolved agent — used by the handoff routes.
+  const cwdOfAgent = (agent) => {
+    try { return agent?.session?.header?.cwd || agent?.cwd || process.cwd(); } catch { return process.cwd(); }
+  };
 
   registerCapture(ctx, cfg, store, cwdOf);
   registerTools(ctx, cfg, store, cwdOf);
@@ -218,6 +231,91 @@ export function apply(ctx, config) {
       }
       persistOverrides();
       return json({ ok: true, enabled: cfg.enabled, replaceTriggerBytes: cfg.replaceTriggerBytes });
+    });
+    route('/api/context-manager/handoff-info', async (request) => {
+      const body = await readBody(request);
+      const agent = getAgent(body?.sessionId);
+      if (!agent) return json({ ok: false, error: 'session-not-found' });
+      const cwd = cwdOfAgent(agent);
+      const r = handoff.read(cwd);
+      return json({
+        ok: true,
+        cwd,
+        exists: r.exists,
+        path: r.path,
+        bytes: r.exists ? Buffer.byteLength(r.text, 'utf8') : 0,
+        versions: r.versions,
+        model: cfg.handoffModel ?? null,
+      });
+    });
+    route('/api/context-manager/handoff-models', async (request) => {
+      const body = await readBody(request);
+      const llm = ctx.get('llm');
+      if (!llm || typeof llm.listProviders !== 'function') return json({ ok: false, error: 'llm-unavailable' });
+      const fresh = Date.now() - handoffModelCache.at < HANDOFF_MODEL_TTL;
+      if (body?.refresh !== true && fresh && handoffModelCache.providers.length) {
+        return json({ ok: true, providers: handoffModelCache.providers, cached: true });
+      }
+      try {
+        const providers = await listHandoffModels(llm);
+        handoffModelCache = { at: Date.now(), providers };
+        return json({ ok: true, providers });
+      } catch (error) {
+        // A stale catalog beats an empty dropdown.
+        if (handoffModelCache.providers.length) return json({ ok: true, providers: handoffModelCache.providers, cached: true, stale: true });
+        return json({ ok: false, error: String(error?.message ?? error) });
+      }
+    });
+    route('/api/context-manager/handoff-set', async (request) => {
+      const body = await readBody(request);
+      if (body === null) return json({ ok: false, error: 'invalid-body' });
+      if (body.clear === true) {
+        cfg.handoffModel = null;
+      } else {
+        const provider = typeof body.provider === 'string' ? body.provider.trim() : '';
+        const model = typeof body.model === 'string' ? body.model.trim() : '';
+        if (!provider || !model) return json({ ok: false, error: 'invalid-model' });
+        cfg.handoffModel = { provider, model };
+      }
+      persistOverrides();
+      return json({ ok: true, handoffModel: cfg.handoffModel });
+    });
+    route('/api/context-manager/handoff-generate', async (request) => {
+      const body = await readBody(request);
+      const agent = getAgent(body?.sessionId);
+      if (!agent) return json({ ok: false, error: 'session-not-found' });
+      if (agent.status !== 'idle') return json({ ok: false, error: 'busy' });
+      const llm = ctx.get('llm');
+      if (!llm || typeof llm.stream !== 'function') return json({ ok: false, error: 'llm-unavailable' });
+      // Saved preference wins; otherwise follow the session's current model.
+      let model = cfg.handoffModel ?? null;
+      if (!model) {
+        let header;
+        try { header = agent.session?.requestHeader?.()?.config; } catch { /* ignore */ }
+        if (header?.provider && header?.model) model = { provider: String(header.provider), model: String(header.model) };
+      }
+      if (!model?.provider || !model?.model) return json({ ok: false, error: 'model-unresolved' });
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), HANDOFF_TIMEOUT_MS);
+      try {
+        const res = await generateHandoff({
+          llm,
+          agent,
+          sessionId: String(agent.id ?? body?.sessionId ?? 'unknown'),
+          cwd: cwdOfAgent(agent),
+          handoff,
+          store,
+          cfg,
+          model,
+          signal: controller.signal,
+        });
+        return json({ ok: true, ...res });
+      } catch (error) {
+        const code = error?.code ?? (controller.signal.aborted ? 'timeout' : 'generate-failed');
+        return json({ ok: false, error: code, detail: String(error?.message ?? error).slice(0, 300) });
+      } finally {
+        clearTimeout(timer);
+      }
     });
   });
 }

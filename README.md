@@ -10,7 +10,7 @@ Unified context management for DeepSeek Harness: auto-compaction ratio control p
 
 - **自动压缩控制 / Auto-compaction control**:面板滑杆调压缩阈值(20%–80%),即时生效并持久化到 `~/.dsh/compact-control.json`;「立即压缩」手动触发;显示当前模型、用量/窗口/触发线、彩色进度条。
 - **上下文卸载 / Context offloading**:超过阈值的工具输出全文存入按项目分库的 SQLite(FTS5,中文单字+二元组索引),模型视图只留摘要与检索指针;`ctx_search`(相关度+时效混合排序,中文友好)/ `ctx_resume` / `ctx_stats` 取回与统计,零信息损失,会话日志始终无损。
-- **跨会话交接 / Session handoff**:`ctx_handoff` 把当前任务的总结写进按项目固定的 HANDOFF 文件(旧版本自动带时间戳存档);换新会话窗口时说「读一下 handoff」即可无缝衔接,交接内容同时入检索索引。
+- **跨会话交接 / Session handoff**:`ctx_handoff` 把当前任务的总结写进按项目固定的 HANDOFF 文件(旧版本自动带时间戳存档);换新会话窗口时说「读一下 handoff」即可无缝衔接,交接内容同时入检索索引。0.3.0 起还可在面板点「生成交接」,由模型自动总结当前会话生成同款交接文档(总结模型可另选,默认跟随会话模型)。
 - **胶囊状态 / Pill**:输入栏左侧胶囊显示已存字节、压缩比例、用量/窗口与绿/红触发状态点。
 
 ![面板](docs/assets/ui-panel.png)
@@ -89,6 +89,15 @@ Unified context management for DeepSeek Harness: auto-compaction ratio control p
 - **版本存档**:每次 `write` 覆盖前,旧版本自动挪到 `handoff/history/<时间戳>.md`(最多保留 50 份),可随时回溯「上周交接了什么」。
 - **可检索**:交接内容同时写入 FTS 索引,`ctx_search` 能搜到历史交接。
 
+### 一键生成(0.3.0+)
+
+不想让模型手写?面板「交接」小节点**生成交接**:Host 直读当前会话的模型视角历史,压成对话转录,交给模型按固定五节格式(任务目标 / 已完成 / 关键决定 / 待办与下一步 / 关键路径与环境)总结,直接写入 HANDOFF.md。
+
+- **总结模型可配置**:下拉框可选 DSH 里已配置的任意模型做总结,默认「跟随当前会话」;选择持久化在 `overrides.json`,重启不丢。
+- **增量更新**:已有 HANDOFF.md 时会作为「先前状态」喂给模型——仍有效的信息保留、已完成的待办移入「已完成」,其余按最新进展更新;覆盖前旧版本照样存档进 `history/`。
+- **安全阀**:会话忙时拒绝(提示等待本轮结束);历史过长做头尾截断(转录上限默认 128 KB,可用 `handoffMaxInputBytes` 调);总结请求 5 分钟超时。
+- 生成结果与 `ctx_handoff` 手写的文件同位置同格式,同样入 FTS 索引,新窗口用 `ctx_handoff(mode=read)` 照旧读取。
+
 文件就是普通 Markdown,你可以直接打开看、手动改。按项目隔离,不同项目互不干扰。
 
 ## 安装 / Install
@@ -119,8 +128,9 @@ GitHub 源也可传克隆后的本地路径:`dsh plugin --profile desktop add /p
 | `chunkTargetBytes` | `1024` | 分块目标字节 |
 | `excludeTools` | `["skill"]` | 不拦截的工具 |
 | `dataDir` | `~/.dsh-context-manager` | 数据目录(自动兼容旧 `~/.dsh-context-saver`) |
+| `handoffMaxInputBytes` | `131072` | 一键生成交接时喂给模型的会话转录字节上限(超出做头尾截断) |
 
-运行时改动(开关/阈值/压缩比例)持久化于 `dataDir/overrides.json`,不写 profile。
+运行时改动(开关/阈值/压缩比例/交接总结模型)持久化于 `dataDir/overrides.json`,不写 profile。
 
 详见 [docs/DETAIL.md](docs/DETAIL.md)。
 

@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Context manager",
-    "description": "Unified context management: tunable auto-compaction ratio, compact-now, live usage/window/trigger visualization; large tool outputs go to a local SQLite FTS5 index with ctx_search/ctx_resume retrieval. Nothing is lost.",
+    "description": "Unified context management: tunable auto-compaction ratio, compact-now, live usage/window/trigger visualization; large tool outputs go to a local SQLite FTS5 index with ctx_search/ctx_resume retrieval; one-click LLM-generated handoff documents (HANDOFF.md) for seamless cross-session continuation. Nothing is lost.",
     "detail": "docs/DETAIL.md"
   }
 }

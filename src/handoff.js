@@ -5,8 +5,29 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { projectKey } from './store.js';
+import { splitChunks } from './chunk.js';
 
 const HISTORY_KEEP = 50;
+
+/**
+ * Best-effort FTS index of a handoff document so ctx_search can find it.
+ * Shared by the ctx_handoff tool and the panel's one-click generation.
+ * Never throws: indexing is auxiliary; the file itself is authoritative.
+ */
+export function indexHandoff({ store, cfg, cwd, content, sessionId, intent }) {
+  try {
+    const { db } = store.dbFor(cwd);
+    const chunks = splitChunks(content, cfg?.chunkTargetBytes ?? 1024);
+    const journalSeq = store.insertCall(db, {
+      sessionId: String(sessionId ?? 'unknown'),
+      tool: 'handoff',
+      intent: String(intent ?? 'handoff'),
+      bytes: Buffer.byteLength(content, 'utf8'),
+      chunkCount: chunks.length,
+    });
+    store.insertChunks(db, { journalSeq, sessionId: String(sessionId ?? 'unknown'), tool: 'handoff', chunks });
+  } catch { /* indexing is best-effort */ }
+}
 
 function stamp(d = new Date()) {
   const p = (n) => String(n).padStart(2, '0');

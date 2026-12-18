@@ -1,5 +1,5 @@
-import { ftsQuery, ftsWords, splitChunks } from './chunk.js';
-import { HandoffStore } from './handoff.js';
+import { ftsQuery, ftsWords } from './chunk.js';
+import { HandoffStore, indexHandoff } from './handoff.js';
 
 const byteLen = (s) => Buffer.byteLength(s, 'utf8');
 
@@ -93,14 +93,10 @@ export function registerTools(ctx, cfg, store, cwdOf) {
         }
         const res = mode === 'write' ? handoff.write(cwd, content) : handoff.append(cwd, content);
         // Index the handoff into the FTS store so ctx_search can find it too.
-        try {
-          const { db } = store.dbFor(cwd);
-          const chunks = splitChunks(content, cfg.chunkTargetBytes);
-          const js = store.insertCall(db, { sessionId: String(exec.agent?.id ?? 'unknown'), tool: 'handoff', intent: `handoff ${mode}`, bytes: res.bytes, chunkCount: chunks.length });
-          store.insertChunks(db, { journalSeq: js, sessionId: String(exec.agent?.id ?? 'unknown'), tool: 'handoff', chunks });
-        } catch { /* indexing is best-effort; the file itself is authoritative */ }
+        indexHandoff({ store, cfg, cwd, content, sessionId: String(exec.agent?.id ?? 'unknown'), intent: `handoff ${mode}` });
         const note = mode === 'write' && res.archived ? ` Previous version archived to ${res.archived}.` : '';
-        return `Handoff ${mode}d: ${fmtBytes(res.bytes)} written to ${res.path}.${note} Indexed for ctx_search.`;
+        const past = mode === 'write' ? 'written' : 'appended';
+        return `Handoff ${past}: ${fmtBytes(res.bytes)} written to ${res.path}.${note} Indexed for ctx_search.`;
       } catch (e) {
         return `ctx_handoff failed: ${e.message}`;
       }
