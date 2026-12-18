@@ -18,6 +18,7 @@ Unified context management for DeepSeek Harness: auto-compaction ratio control p
 1. **自动压缩接管**:压缩比例(20%–80%)即时打补丁到每个压缩引擎(`agent/created`、`agent/status=idle`、`agent/pre-step` 三重再断言,新会话自动同步),持久化到 `~/.dsh/compact-control.json`(与 dsh-compact-threshold 共用同一文件,两者可共存、互相同步)。不依赖该插件。
 2. **大输出卸载**:超过 `replaceTriggerBytes` 的工具结果按行对齐分块,全文存入按项目分库的 SQLite(FTS5),模型视图只留最相关块摘要与检索指针;会话日志始终无损,索引只是派生缓存。
 3. **检索取回**:`ctx_search`(中文友好的混合排序:FTS5 召回 + 时效融合 + 子串精排)+ `ctx_resume`(按序号取回完整块)+ `ctx_stats`(存储统计),零信息损失。
+4. **跨会话交接**:`ctx_handoff`(read/write/append)把任务总结写进按项目固定的 HANDOFF.md,旧版本带时间戳存档于 `handoff/history/`(最多 50 份);内容同步入 FTS 索引可被 `ctx_search` 检索。文件为普通 Markdown,用户可直接查看编辑。
 
 ## 使用方法
 
@@ -42,7 +43,7 @@ Unified context management for DeepSeek Harness: auto-compaction ratio control p
 
 ## 数据
 
-每个项目(会话工作目录哈希)一个 `store.db`(WAL)。表:`journal`(每次替换一行)、`chunks`(完整块文本)、`chunks_idx`(FTS5 无内容索引,存 JS 分词后的文本:中文单字+二元组,英文小写词)。旧版 `chunks_fts` 索引在打开时自动迁移重建,原文不丢。
+每个项目(会话工作目录哈希)一个 `store.db`(WAL)。表:`journal`(每次替换一行)、`chunks`(完整块文本)、`chunks_idx`(FTS5 无内容索引,存 JS 分词后的文本:中文单字+二元组,英文小写词)。旧版 `chunks_fts` 索引在打开时自动迁移重建,原文不丢。交接文件存于同目录 `handoff/HANDOFF.md` + `handoff/history/`。
 
 ## 兼容性与升级
 

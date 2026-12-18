@@ -10,6 +10,7 @@ Unified context management for DeepSeek Harness: auto-compaction ratio control p
 
 - **自动压缩控制 / Auto-compaction control**:面板滑杆调压缩阈值(20%–80%),即时生效并持久化到 `~/.dsh/compact-control.json`;「立即压缩」手动触发;显示当前模型、用量/窗口/触发线、彩色进度条。
 - **上下文卸载 / Context offloading**:超过阈值的工具输出全文存入按项目分库的 SQLite(FTS5,中文单字+二元组索引),模型视图只留摘要与检索指针;`ctx_search`(相关度+时效混合排序,中文友好)/ `ctx_resume` / `ctx_stats` 取回与统计,零信息损失,会话日志始终无损。
+- **跨会话交接 / Session handoff**:`ctx_handoff` 把当前任务的总结写进按项目固定的 HANDOFF 文件(旧版本自动带时间戳存档);换新会话窗口时说「读一下 handoff」即可无缝衔接,交接内容同时入检索索引。
 - **胶囊状态 / Pill**:输入栏左侧胶囊显示已存字节、压缩比例、用量/窗口与绿/红触发状态点。
 
 ![面板](docs/assets/ui-panel.png)
@@ -77,6 +78,18 @@ Unified context management for DeepSeek Harness: auto-compaction ratio control p
 **阈值怎么调**:一般不用动。经常抓网页/读大文件、想多省 token → 调低到 2 KB;觉得模型频繁说「已存 N 块」要去取回、打断节奏 → 调高到 8–16 KB。改完即时生效,持久化在 `dataDir/overrides.json`。
 
 > **English summary**: The four panel stats aggregate offloading across all project databases: **stored bytes** = total original size kept out of the context; **replacements** = how many tool results were offloaded; **chunks** = how many retrievable pieces the stored text was split into; **threshold** = the size above which a tool result gets offloaded (slider, 512 B–64 KB, default 4 KB).
+
+## 跨会话交接 / Session handoff
+
+一个对话窗口里的任务信息,常常需要带到下一个窗口继续(换窗口、开新话题、上下文被压缩之后)。`ctx_handoff` 提供一套「交接文件」机制:
+
+- **写交接**(旧窗口):对模型说「把当前任务总结写成交接 handoff」。模型调用 `ctx_handoff(mode=write)`,把任务目标、已完成事项、关键决定、待办、关键路径写成结构化总结,存到该项目固定的 `~/.dsh-context-manager/<项目>/HANDOFF.md`。
+- **读交接**(新窗口):说「读一下本项目的 handoff」。模型调用 `ctx_handoff(mode=read)` 取回全文,立即知道之前进行到哪一步。
+- **追加**:`mode=append` 在现有交接后面加一段带时间戳的新记录(适合多轮接力,每人补自己这段)。
+- **版本存档**:每次 `write` 覆盖前,旧版本自动挪到 `handoff/history/<时间戳>.md`(最多保留 50 份),可随时回溯「上周交接了什么」。
+- **可检索**:交接内容同时写入 FTS 索引,`ctx_search` 能搜到历史交接。
+
+文件就是普通 Markdown,你可以直接打开看、手动改。按项目隔离,不同项目互不干扰。
 
 ## 安装 / Install
 

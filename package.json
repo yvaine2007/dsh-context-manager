@@ -1,6 +1,6 @@
 {
   "name": "dsh-context-control",
-  "version": "0.1.9",
+  "version": "0.2.0",
   "license": "MIT",
   "repository": { "type": "git", "url": "https://github.com/yvaine2007/dsh-context-manager.git" },
   "type": "module",
